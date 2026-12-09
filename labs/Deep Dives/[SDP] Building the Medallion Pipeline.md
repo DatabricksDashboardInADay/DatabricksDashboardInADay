@@ -86,6 +86,9 @@ SDP allows non-engineers to safely contribute to data transformation logic.
   <img src="../artifacts/screenshots/SDP_Expectations.png" width="50%">
 </div>
 
+> [!NOTE]
+> `silver/dim_product.sql` already shows all three expectation behaviours on one table: `target_margin` warns and keeps the row, `valid_product_key` drops the broken rows from the POS feed, and `positive_price` would fail the update.
+
 **Step 2: Add a New Derived Column (Gross Revenue in EUR)**
 
 1. Make sure you are now in the file **`gold/fact_coffee_sales.sql`**

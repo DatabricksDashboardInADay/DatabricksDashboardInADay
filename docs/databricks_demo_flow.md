@@ -6,6 +6,17 @@
 - Show how transformations, expectations, and lineage work.
 - Highlight automation, reliability, and governance with Unity Catalog integration.
 
+### 1.1 Data Quality Demo (works without the SQL/SDP Deep Dives)
+The deployed pipeline already shows all three expectation behaviours on one table, `silver.dim_product`. Story: Sunny Bay's new POS system sends product master updates, and its first export is broken.
+
+1. Open **Jobs & Pipelines** > **sunny_bay_roastery** and select the latest update.
+2. Click the table **dim_product** and open the **Data quality** tab.
+3. Walk through the three rules:
+   - `target_margin` (**WARN**): 7 bean products cost more than 40% of their list price. The rows are kept and only counted. A business signal, not an error.
+   - `valid_product_key` (**DROP ROW**): 3 rows from the POS feed have no `product_key` and are dropped.
+   - `positive_price` (**FAIL UPDATE**): 0 violations. A violation would stop the update, so no bad data reaches gold.
+4. Show that `gold.dim_product` still has the same 22 products. The raw files are in `/Volumes/<catalog>/bronze/raw/dim_product_pos_updates/`.
+
 ## 2. Creating a Metric View
 
 ### 2.1 Concept

@@ -23,11 +23,20 @@ FROM
   STREAM read_files('/Volumes/${catalog}/bronze/raw/dim_customer/', format => 'csv');
 
 -- Product dimension (CSV -> silver streaming)
-CREATE OR REFRESH STREAMING TABLE silver.dim_product AS
+CREATE OR REFRESH STREAMING TABLE silver.dim_product (
+  CONSTRAINT target_margin EXPECT (cost_of_goods_usd <= list_price_usd * 0.4),
+  CONSTRAINT valid_product_key EXPECT (product_key IS NOT NULL) ON VIOLATION DROP ROW,
+  CONSTRAINT positive_price EXPECT (list_price_usd > 0) ON VIOLATION FAIL UPDATE
+) AS
 SELECT
   *
 FROM
-  STREAM read_files('/Volumes/${catalog}/bronze/raw/dim_product/', format => 'csv');
+  STREAM read_files('/Volumes/${catalog}/bronze/raw/dim_product/', format => 'csv')
+UNION ALL
+SELECT
+  *
+FROM
+  STREAM read_files('/Volumes/${catalog}/bronze/raw/dim_product_pos_updates/', format => 'csv', schemaHints => 'product_key INT');
 
 -- Coffee sales fact (Parquet -> silver streaming)
 CREATE OR REFRESH STREAMING TABLE silver.fact_coffee_sales
