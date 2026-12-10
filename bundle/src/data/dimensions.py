@@ -216,6 +216,38 @@ def create_dim_product() -> DataFrame:
     return spark.createDataFrame(products, schema=columns)
 
 
+def create_dim_product_pos_updates() -> DataFrame:
+    """Product master updates from Sunny Bay's new POS system.
+
+    The first export is broken on purpose: the new winter drinks arrive
+    without a product_key. The silver pipeline drops these rows with a data
+    quality expectation, so gold.dim_product is not affected.
+    """
+
+    updates = [
+        (None, "Gingerbread Latte",      "Drink", "Seasonal",  False, True, True, 5.90, 1.90),
+        (None, "Peppermint Mocha",       "Drink", "Seasonal",  False, True, True, 5.70, 1.80),
+        (None, "Winter Spice Cold Brew", "Drink", "Cold Brew", False, True, True, 6.20, 2.10),
+    ]
+
+    spark = SparkSession.builder.getOrCreate()
+
+    # Explicit schema: product_key is NULL in every row, so it can't be inferred.
+    schema = T.StructType([
+        T.StructField("product_key", T.IntegerType(), True),
+        T.StructField("product_name", T.StringType(), True),
+        T.StructField("product_category", T.StringType(), True),
+        T.StructField("product_subcategory", T.StringType(), True),
+        T.StructField("is_beans", T.BooleanType(), True),
+        T.StructField("available_in_store", T.BooleanType(), True),
+        T.StructField("available_online", T.BooleanType(), True),
+        T.StructField("list_price_usd", T.DoubleType(), True),
+        T.StructField("cost_of_goods_usd", T.DoubleType(), True),
+    ])
+
+    return spark.createDataFrame(updates, schema=schema)
+
+
 # -------------------------
 # Customer dimension
 # -------------------------

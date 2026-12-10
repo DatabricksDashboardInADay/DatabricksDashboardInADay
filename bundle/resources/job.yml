@@ -1,6 +1,8 @@
 # Setup job for the Sunny Bay Roastery workshop: generates the data, runs the
 # medallion pipeline, then deploys metadata, the metric view, the business
 # context (domain, Pages, wikis, certification) and the fallback Genie Agent.
+# It also creates a row filter and a column mask function in gold, without
+# applying them (see deploy_security_functions.ipynb).
 
 resources:
   jobs:
@@ -59,3 +61,8 @@ resources:
             - task_key: deploy_metric_view
           notebook_task:
             notebook_path: ../src/notebooks/deploy_genie_space.ipynb
+        - task_key: deploy_security_functions
+          depends_on:
+            - task_key: run_pipeline
+          notebook_task:
+            notebook_path: ../src/notebooks/deploy_security_functions.ipynb
