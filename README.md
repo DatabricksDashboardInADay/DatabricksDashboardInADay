@@ -6,6 +6,20 @@ A hands-on workshop covering the full Databricks BI stack — from data integrat
   <img src="./labs/artifacts/screenshots/Dashboard_Final.png" width="100%">
 </div>
 
+### How it fits together
+
+From raw files through bronze, silver and gold to one governed metric view, used by Genie, AI/BI dashboards, Power BI and apps. [Open the interactive version](https://htmlpreview.github.io/?https://github.com/DatabricksDashboardInADay/DatabricksDashboardInADay/blob/main/docs/flow/ddiad_flow.html) (arrow keys step through the flow, the toggle in the bottom right switches to the legacy BI view).
+
+<a href="https://htmlpreview.github.io/?https://github.com/DatabricksDashboardInADay/DatabricksDashboardInADay/blob/main/docs/flow/ddiad_flow.html">
+  <img src="./docs/flow/ddiad_flow.png" width="100%" alt="Sunny Bay Roastery data flow on Databricks">
+</a>
+
+<details>
+<summary>Compare: legacy BI, where every tool keeps its own metrics, governance and data copy</summary>
+
+<img src="./docs/flow/ddiad_flow_legacy.png" width="100%" alt="Legacy BI view">
+</details>
+
 ## Step 1 – Create a Databricks Free Account
 
 Sunny Bay uses **Databricks** for analytics; you will too.
