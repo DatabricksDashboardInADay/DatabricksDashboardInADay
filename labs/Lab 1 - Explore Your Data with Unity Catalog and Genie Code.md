@@ -153,9 +153,6 @@ Before you build a report on a number, you want to know *how it was produced*. *
 
 You answered "can I trust this number?" without reading a line of pipeline code. Lineage is how analysts and auditors trace any figure back to its source — and how you see the impact *before* you change anything.
 
-> [!TIP]
-> **Optional: check the data quality.** Lineage shows where the data came from. The pipeline also checks whether it is valid. Open **Jobs & Pipelines** > **sunny_bay_roastery**, click the table **dim_product** and open the **Data quality** tab. Three rules show the three possible reactions to bad data: warn and keep the row, drop the row, or stop the pipeline. Sunny Bay's new POS system sent three products without a `product_key`, so the pipeline dropped them before they reached gold.
-
 **Step 6: Document and Classify Data (AI-Assisted)**
 
 Well-described data is easier for people to find and for Genie Code to query accurately. During setup, the `gold` tables were given rich **descriptions**, the domain tag **`sunnybay_sales`**, and the certification **Certified** automatically — open `fact_coffee_sales` or `dim_product` and you will see a table description and per-column comments already in place.
