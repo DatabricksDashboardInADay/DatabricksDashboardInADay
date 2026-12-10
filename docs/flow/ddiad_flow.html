@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunny Bay Roastery on Databricks</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --navy: #1B3139;
+    --navy-2: #243F49;
+    --lava: #FF3621;
+    --lava-soft: #FFE3DE;
+    --oat: #F9F7F4;
+    --oat-2: #EEEDE9;
+    --line: #D8D4CC;
+    --text: #1B3139;
+    --muted: #5A6F77;
+    --bronze: #B87333;
+    --silver: #8C9AA3;
+    --gold: #D9A400;
+    --blue: #2272B4;
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: 'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--oat);
+    color: var(--text);
+    overflow: hidden;
+  }
+
+  /* Fixed 1920x1080 stage, scaled to the window so the layout is identical on every screen */
+  #canvas {
+    position: absolute; left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center center;
+    display: flex; flex-direction: column;
+  }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 26px 44px 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand svg { width: 36px; height: 36px; }
+  .brand h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.3px; }
+  .brand p { margin: 2px 0 0; font-size: 15px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); font-family: 'DM Mono', monospace; }
+  .hint kbd {
+    font-family: inherit; background: #fff; border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; margin: 0 2px;
+  }
+
+  main {
+    flex: 1;
+    position: relative;
+    display: grid;
+    grid-template-columns: .85fr 3.6fr 1.1fr .62fr .9fr;
+    gap: 48px;
+    padding: 18px 44px 18px;
+    align-items: center;
+  }
+
+  /* connectors */
+  #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+  .wire { fill: none; stroke: var(--navy); stroke-width: 2.2; opacity: .55; stroke-dasharray: 7 7; animation: flow 1.1s linear infinite; }
+  .wire.inner { stroke: #FFFFFF; opacity: .8; }
+  .wire.hot { stroke: var(--lava); opacity: 1; stroke-width: 3; }
+  .wire.cold { opacity: .12; }
+  @keyframes flow { to { stroke-dashoffset: -14; } }
+
+  .col { display: flex; flex-direction: column; gap: 16px; position: relative; z-index: 2; justify-content: center; }
+  .col-title {
+    font-size: 13px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase;
+    color: var(--muted); display: flex; align-items: center; gap: 8px; margin-bottom: 2px;
+  }
+  .col-title .num {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--navy); color: #fff; flex: none;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; letter-spacing: 0;
+  }
+
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 18px;
+    box-shadow: 0 1px 2px rgba(27,49,57,.06), 0 6px 18px rgba(27,49,57,.05);
+    transition: opacity .35s, transform .35s, box-shadow .35s, border-color .35s;
+    cursor: pointer;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .card p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .icon { width: 24px; height: 24px; flex: none; }
+
+  .file-list, .tag-line { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .chip {
+    font-family: 'DM Mono', monospace; font-size: 11.5px; padding: 4px 8px; border-radius: 6px;
+    background: var(--oat-2); color: var(--navy-2); white-space: nowrap;
+  }
+  .chip.warn { background: var(--lava-soft); color: #B3200E; }
+
+  /* Unity Catalog */
+  .uc {
+    background: var(--navy); border-radius: 20px; padding: 18px 20px 16px; color: #fff;
+    display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 10px 30px rgba(27,49,57,.25); position: relative; z-index: 2;
+  }
+  .uc-head { display: flex; align-items: center; justify-content: space-between; }
+  .uc-head h2 { margin: 0; font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .uc-head h2 svg { width: 24px; height: 24px; }
+  .uc-head span { font-size: 13px; color: #A9BBC2; font-family: 'DM Mono', monospace; }
+
+  .lake { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); gap: 28px; align-items: stretch; }
+  .layer { display: flex; flex-direction: column; gap: 10px; }
+  .layer > .card { flex: 1; color: var(--text); min-height: 440px; }
+  .layer .col-title { color: #A9BBC2; }
+  .badge {
+    display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 999px; color: #fff;
+  }
+  .b-bronze { background: var(--bronze); }
+  .b-silver { background: var(--silver); }
+  .b-gold   { background: var(--gold); color: var(--navy); }
+  .b-mv     { background: var(--lava); }
+  .stack { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+  .row { min-width: 0; overflow-wrap: anywhere; font-family: 'DM Mono', monospace; font-size: 11px; padding: 6px 7px; border-radius: 7px; background: var(--oat); }
+  .dq { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 9px; }
+  .dq div { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--navy-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .mv-card { border: 2px solid var(--lava); }
+  .measures { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .measures span { font-size: 12px; padding: 4px 9px; border-radius: 6px; background: var(--lava-soft); color: #9E1C0B; font-weight: 500; }
+
+  .gov { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid rgba(255,255,255,.14); padding-top: 12px; transition: opacity .35s; }
+  .gov-label { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #A9BBC2; margin-right: 4px; }
+  .gov span {
+    font-size: 12.5px; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.16); display: inline-flex; align-items: center; gap: 6px;
+  }
+
+  /* Genie Ontology */
+  .onto-card { padding: 10px 8px; }
+  .onto-card svg { display: block; width: 100%; height: auto; }
+  .o-edge { stroke: var(--line); stroke-width: 1.2; }
+  .o-node { fill: var(--navy); opacity: .32; r: 4; transition: r .35s, opacity .35s, fill .35s; }
+  .o-node.pass { fill: var(--lava); opacity: 1; r: 4.5; }
+  .o-node.hit  { fill: var(--lava); opacity: 1; r: 7; filter: drop-shadow(0 0 4px rgba(255,54,33,.6)); }
+  .o-route { fill: none; stroke: var(--lava); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .o-entry { fill: #fff; stroke: var(--lava); stroke-width: 2.4; }
+  .o-pulse { fill: none; stroke: var(--lava); stroke-width: 1.5; animation: pulse 1.8s ease-out infinite; }
+  @keyframes pulse { 0% { r: 6; opacity: .9; } 100% { r: 15; opacity: 0; } }
+
+  /* Genie One */
+  .g1-card { background: var(--navy); border-color: var(--navy); color: #fff; padding: 18px 18px 16px; }
+  .g1-card h3 { font-size: 22px; }
+  .g1-card p { color: #C6D3D8; font-size: 14.5px; }
+
+  footer { padding: 0 44px 18px; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); }
+
+  /* Legacy BI toggle */
+  .toggle { display: inline-flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 14px 6px 8px; font: 600 13px 'DM Sans', sans-serif; color: var(--navy); cursor: pointer;
+    box-shadow: 0 1px 2px rgba(27,49,57,.06); }
+  .toggle .track { width: 38px; height: 22px; border-radius: 999px; background: var(--oat-2); position: relative; transition: background .25s; }
+  .toggle .knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .25s; }
+  body.legacy .toggle .track { background: var(--lava); }
+  body.legacy .toggle .knob { left: 19px; }
+
+  /* mode switching */
+  .legacy-only { display: none !important; }
+  body.legacy .legacy-only { display: flex !important; }
+  body.legacy .modern-only { display: none !important; }
+  body.legacy main { grid-template-columns: .85fr 2.75fr 2.1fr; }
+  body.legacy .lake { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* legacy BI tools */
+  .tool { display: flex; align-items: center; gap: 18px; padding: 16px 18px; }
+  .tool h3 { width: 150px; flex: none; margin: 0; }
+  .dup { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dup span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500;
+    padding: 6px 10px; border-radius: 8px; background: var(--lava-soft); color: #9E1C0B; }
+  .dup svg { width: 14px; height: 14px; flex: none; }
+  .tally { display: flex; justify-content: center; gap: 22px; background: var(--navy); color: #fff; border-radius: 12px;
+    padding: 12px 16px; font-size: 14px; transition: opacity .35s; }
+  .tally b { color: #FF8A78; font-size: 17px; margin-right: 4px; }
+  body.spot .tally { opacity: .28; }
+  body.spot .tally.on { opacity: 1; }
+
+
+  /* spotlight */
+  body.spot .card, body.spot .gov { opacity: .28; }
+  body.spot .card.on { opacity: 1; transform: translateY(-3px); border-color: var(--lava); box-shadow: 0 0 0 4px rgba(255,54,33,.15), 0 12px 28px rgba(27,49,57,.18); }
+  .caption {
+    position: fixed; left: 50%; bottom: 5vh; transform: translateX(-50%) translateY(12px);
+    background: var(--navy); color: #fff; padding: 11px 20px; border-radius: 12px; font-size: 15px;
+    opacity: 0; transition: opacity .3s, transform .3s; z-index: 5; box-shadow: 0 8px 24px rgba(27,49,57,.3);
+    max-width: 70vw; text-align: center;
+  }
+  .caption b { color: #FF8A78; }
+  body.spot .caption { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="canvas">
+
+<header>
+  <div class="brand">
+    <!-- simplified Databricks-style mark; swap for the official logo in customer-facing use -->
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M20 4 36 13 20 22 4 13Z" fill="#FF3621"/>
+      <path d="M4 19.5 20 28.5 36 19.5" fill="none" stroke="#FF3621" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M4 26.5 20 35.5 36 26.5" fill="none" stroke="#FF3621" stroke-width="3.2" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <h1>Sunny Bay Roastery on Databricks</h1>
+      <p>From raw files to governed metrics, used by AI and BI</p>
+    </div>
+  </div>
+  <div class="hint"><kbd>&larr;</kbd><kbd>&rarr;</kbd> step through &nbsp; <kbd>Esc</kbd> show all &nbsp; <kbd>L</kbd> legacy BI</div>
+</header>
+
+<main id="stage">
+  <svg id="wires"></svg>
+
+  <!-- 1. Sources -->
+  <section class="col">
+    <div class="col-title"><span class="num">1</span> Data sources</div>
+
+    <div class="card" id="src-pos" data-step="1">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#1B3139" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        Store and web shop sales
+      </h3>
+      <p>Daily sales from 5 San Francisco cafés and the online shop.</p>
+      <div class="file-list"><span class="chip">fact_coffee_sales</span></div>
+    </div>
+
+    <div class="card" id="src-master" data-step="1">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#1B3139" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>
+        Master data
+      </h3>
+      <p>Customers, products, stores and the calendar as CSV files.</p>
+      <div class="file-list">
+        <span class="chip">dim_customer</span><span class="chip">dim_product</span>
+        <span class="chip">dim_store</span><span class="chip">dim_date</span>
+      </div>
+    </div>
+
+    <div class="card" id="src-feed" data-step="1">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="1.8"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+        New POS product feed
+      </h3>
+      <p>The first export from the new POS system has broken rows.</p>
+      <div class="file-list"><span class="chip warn">dim_product_pos_updates</span></div>
+    </div>
+  </section>
+
+  <!-- 2-5. Unity Catalog -->
+  <section class="uc">
+    <div class="uc-head">
+      <h2>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg>
+        Unity Catalog
+      </h2>
+      <span>Lakeflow Spark Declarative Pipeline</span>
+    </div>
+
+    <div class="lake">
+      <div class="layer">
+        <div class="col-title"><span class="num" style="background:var(--bronze)">2</span> Bronze</div>
+        <div class="card" id="bronze" data-step="2">
+          <span class="badge b-bronze">Bronze</span>
+          <h3 style="margin-top:8px">Raw files</h3>
+          <p>Landed as-is in a governed Unity Catalog volume.</p>
+          <div class="stack">
+            <div class="row">/Volumes/&hellip;/<wbr>bronze/raw</div>
+            <div class="row">CSV files, as delivered</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer">
+        <div class="col-title"><span class="num" style="background:var(--silver)">3</span> Silver</div>
+        <div class="card" id="silver" data-step="3">
+          <span class="badge b-silver">Silver</span>
+          <h3 style="margin-top:8px">Cleaned</h3>
+          <p>Streaming tables with built-in data quality rules.</p>
+          <div class="dq">
+            <div><span class="dot" style="background:var(--gold)"></span>WARN &middot; margin target</div>
+            <div><span class="dot" style="background:var(--lava)"></span>DROP &middot; missing product key</div>
+            <div><span class="dot" style="background:var(--navy)"></span>FAIL &middot; price must be positive</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer">
+        <div class="col-title"><span class="num" style="background:var(--gold);color:var(--navy)">4</span> Gold</div>
+        <div class="card" id="gold" data-step="4">
+          <span class="badge b-gold">Gold</span>
+          <h3 style="margin-top:8px">Star schema</h3>
+          <p>Business-ready materialized views.</p>
+          <div class="stack">
+            <div class="row">fact_coffee_sales</div>
+            <div class="row">dim_product</div>
+            <div class="row">dim_store</div>
+            <div class="row">dim_customer</div>
+            <div class="row">dim_date</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer modern-only">
+        <div class="col-title"><span class="num" style="background:var(--lava)">5</span> Semantics</div>
+        <div class="card mv-card" id="mv" data-step="5">
+          <span class="badge b-mv">Metric view</span>
+          <h3 style="margin-top:8px">One definition of every KPI</h3>
+          <p>Measures, dimensions and joins in YAML, governed in Unity Catalog.</p>
+          <div class="measures">
+            <span>Net revenue</span><span>Profit</span><span>Orders</span>
+            <span>Quantity sold</span><span>Revenue vs previous day</span>
+          </div>
+          <div class="stack"><div class="row">sm_fact_coffee_sales<wbr>_genie</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gov">
+      <span class="gov-label">Governed once</span>
+      <span>&#128274; Access control</span>
+      <span>&#127991; Tags</span>
+      <span>&#10004; Certification</span>
+      <span>&#128214; Wikis and comments</span>
+      <span>&#128279; Lineage</span>
+    </div>
+  </section>
+
+  <!-- 6. Consumers -->
+  <section class="col modern-only">
+    <div class="col-title"><span class="num">6</span> Use it everywhere</div>
+
+    <div class="card" id="agents" data-step="6">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.6" stroke-linecap="round"/></svg>
+        Genie Agents
+      </h3>
+      <p>Ask questions in plain language.</p>
+    </div>
+
+    <div class="card" id="aibi" data-step="6">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#2272B4" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>
+        AI/BI Dashboards
+      </h3>
+      <p>Interactive Sales Report, also on Lakehouse//RT.</p>
+    </div>
+
+    <div class="card" id="pbi" data-step="6">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="#D9A400"><rect x="15" y="4" width="5" height="16" rx="1.2"/><rect x="9.5" y="8" width="5" height="12" rx="1.2" opacity=".8"/><rect x="4" y="12" width="5" height="8" rx="1.2" opacity=".6"/></svg>
+        Power BI
+      </h3>
+      <p>Publish to Power BI from Unity Catalog, same KPIs and permissions.</p>
+    </div>
+
+    <div class="card" id="apps" data-step="6">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#FF3621" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01" stroke-linecap="round"/><path d="M8 15l2.5-2.5L13 15l3-3"/></svg>
+        Databricks Apps
+      </h3>
+      <p>Custom apps on the same metrics, with Lakebase for live data.</p>
+    </div>
+
+    <div class="card" id="other" data-step="6">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#1B3139" stroke-width="1.8"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.25 14v6.5M14 17.25h6.5"/></svg>
+        Other
+      </h3>
+      <div class="tag-line">
+        <span class="chip">SQL editor</span><span class="chip">Notebooks</span>
+        <span class="chip">Alerts</span><span class="chip">JDBC / ODBC</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Genie Ontology (no text, animation only) -->
+  <section class="col modern-only">
+    <div class="col-title"><span class="num">7</span> Genie Ontology</div>
+    <div class="card onto-card" id="onto" data-step="7">
+      <svg id="onto-svg" viewBox="0 0 110 180" aria-label="Genie Ontology"></svg>
+    </div>
+  </section>
+
+  <!-- 8. Genie One -->
+  <section class="col modern-only">
+    <div class="col-title"><span class="num">8</span> Ask anything</div>
+    <div class="card g1-card" id="genieone" data-step="8">
+      <h3>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#FF8A78" stroke-width="1.8"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+        Genie One
+      </h3>
+      <p>One place to ask questions across all governed data.</p>
+    </div>
+  </section>
+  <!-- Legacy BI: every tool brings its own semantics, governance and data copy -->
+  <section class="col legacy-only">
+    <div class="col-title"><span class="num" style="background:var(--lava)">5</span> Each BI tool on its own</div>
+    <div class="card tool" id="t-a" data-step="5">
+      <h3><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#F2B705"/><path d="M12 12V3a9 9 0 0 1 8.5 6z" fill="#1B3139"/></svg> BI tool A</h3>
+      <div class="dup">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 17l2 2M10 14l2 2M13 11l2 2M16 8l2 2"/></svg>Metric definition</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Governance</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Copy of the data</span>
+      </div>
+    </div>
+    <div class="card tool" id="t-b" data-step="5">
+      <h3><svg class="icon" viewBox="0 0 24 24"><path d="M12 3 21 20H3z" fill="#2272B4"/><circle cx="12" cy="14" r="2.6" fill="#fff"/></svg> BI tool B</h3>
+      <div class="dup">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 17l2 2M10 14l2 2M13 11l2 2M16 8l2 2"/></svg>Metric definition</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Governance</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Copy of the data</span>
+      </div>
+    </div>
+    <div class="card tool" id="t-c" data-step="5">
+      <h3><svg class="icon" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z" fill="#00A972"/><path d="M12 7.5 16 9.8v4.4L12 16.5 8 14.2V9.8z" fill="#fff"/></svg> BI tool C</h3>
+      <div class="dup">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 17l2 2M10 14l2 2M13 11l2 2M16 8l2 2"/></svg>Metric definition</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Governance</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Copy of the data</span>
+      </div>
+    </div>
+    <div class="card tool" id="t-d" data-step="5">
+      <h3><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" fill="#7B4FD6"/><rect x="13" y="3" width="8" height="8" rx="4" fill="#7B4FD6" opacity=".55"/><rect x="3" y="13" width="8" height="8" rx="4" fill="#7B4FD6" opacity=".55"/><rect x="13" y="13" width="8" height="8" rx="2" fill="#7B4FD6"/></svg> BI tool D</h3>
+      <div class="dup">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 20 4M7 17l2 2M10 14l2 2M13 11l2 2M16 8l2 2"/></svg>Metric definition</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Governance</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Copy of the data</span>
+      </div>
+    </div>
+    <div class="tally" id="tally" data-step="5">
+      <span><b>4&times;</b>metric definitions</span>
+      <span><b>4&times;</b>governance</span>
+      <span><b>4&times;</b>copies of the data</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span></span>
+  <button class="toggle" id="toggle" type="button" aria-pressed="false" title="Toggle with L">
+    <span class="track"><span class="knob"></span></span>Legacy BI
+  </button>
+</footer>
+
+</div>
+
+<div class="caption" id="caption"></div>
+
+<script>
+  /* ---------- scale the 1920x1080 canvas to the window ---------- */
+  const canvas = document.getElementById('canvas');
+  let k = 1;
+  function fit() {
+    k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    canvas.style.transform = `translate(-50%, -50%) scale(${k})`;
+  }
+
+  /* ---------- connectors ---------- */
+  const base = [
+    ['src-pos', 'bronze'], ['src-master', 'bronze'], ['src-feed', 'bronze'],
+    ['bronze', 'silver'], ['silver', 'gold'],
+  ];
+  const modernLinks = [...base, ['gold', 'mv'],
+    ['mv', 'agents'], ['mv', 'aibi'], ['mv', 'pbi'], ['mv', 'apps'], ['mv', 'other'],
+    ['agents', 'onto'], ['aibi', 'onto'], ['onto', 'genieone']];
+  const legacyLinks = [...base,
+    ['gold', 't-a'], ['gold', 't-b'], ['gold', 't-c'], ['gold', 't-d']];
+  let legacy = false;
+  const insideUC = new Set(['bronze', 'silver', 'gold', 'mv']);
+
+  const captions = {
+    1: '<b>Sources.</b> Sales, master data and a new, faulty POS product feed.',
+    2: '<b>Bronze.</b> Files land unchanged in a governed Unity Catalog volume.',
+    3: '<b>Silver.</b> Data quality rules warn, drop broken rows, or stop the pipeline.',
+    4: '<b>Gold.</b> A clean star schema, ready for the business.',
+    5: '<b>Metric view.</b> Every KPI is defined once and governed in Unity Catalog.',
+    6: '<b>Use it everywhere.</b> Genie Agents, dashboards, Power BI and apps share the same definitions.',
+    7: '<b>Genie Ontology.</b>',
+    8: '<b>Genie One.</b>',
+  };
+  const legacyCaptions = { ...captions,
+    5: '<b>Legacy BI.</b> Every tool has its own metric definitions, its own governance and its own copy of the data.',
+  };
+  const last = () => legacy ? 5 : 8;
+
+  const svg = document.getElementById('wires');
+  const stage = document.getElementById('stage');
+
+  function draw() {
+    fit();
+    const s = stage.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${stage.offsetWidth} ${stage.offsetHeight}`);
+    svg.innerHTML = `<defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#1B3139"/></marker>
+      <marker id="arrW" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#FFFFFF"/></marker>
+      <marker id="arrHot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#FF3621"/></marker>
+    </defs>`;
+    for (const [a, b] of (legacy ? legacyLinks : modernLinks)) {
+      const A = document.getElementById(a).getBoundingClientRect();
+      const B = document.getElementById(b).getBoundingClientRect();
+      const x1 = (A.right - s.left) / k, y1 = (A.top + A.height / 2 - s.top) / k;
+      const x2 = (B.left - s.left) / k - 4, y2 = (B.top + B.height / 2 - s.top) / k;
+      const dx = Math.max(20, (x2 - x1) / 2);
+      const inner = insideUC.has(a) && insideUC.has(b);
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`);
+      p.setAttribute('class', inner ? 'wire inner' : 'wire');
+      p.dataset.from = a; p.dataset.to = b; p.dataset.inner = inner ? '1' : '';
+      svg.appendChild(p);
+    }
+    applySpot();
+  }
+
+  /* ---------- spotlight steps ---------- */
+  let step = 0; // 0 = show all
+  function applySpot() {
+    document.body.classList.toggle('spot', step > 0);
+    const on = new Set([...document.querySelectorAll(`[data-step="${step}"]`)].map(e => e.id));
+    document.querySelectorAll('.card, .tally').forEach(c => c.classList.toggle('on', on.has(c.id)));
+    svg.querySelectorAll('.wire').forEach(w => {
+      const hot = step > 0 && (on.has(w.dataset.to) || (step === 1 && on.has(w.dataset.from)));
+      w.classList.toggle('hot', hot);
+      w.classList.toggle('cold', step > 0 && !hot);
+      w.setAttribute('marker-end', hot ? 'url(#arrHot)' : (w.dataset.inner ? 'url(#arrW)' : 'url(#arr)'));
+    });
+    document.getElementById('caption').innerHTML = (legacy ? legacyCaptions : captions)[step] || '';
+  }
+  function go(n) { const L = last(); step = (n + L + 1) % (L + 1); applySpot(); }
+  function setLegacy(on) {
+    legacy = on;
+    document.body.classList.toggle('legacy', on);
+    document.getElementById('toggle').setAttribute('aria-pressed', on);
+    step = 0;
+    draw();
+  }
+  document.getElementById('toggle').addEventListener('click', () => setLegacy(!legacy));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(step + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(step - 1); }
+    else if (e.key === 'Escape' || e.key === '0') go(0);
+    else if (e.key === 'l' || e.key === 'L') setLegacy(!legacy);
+    else if (new RegExp(`^[1-${last()}]$`).test(e.key)) go(+e.key);
+  });
+  document.querySelectorAll('.card, .tally').forEach(c => c.addEventListener('click', () => {
+    const n = +c.dataset.step; go(step === n ? 0 : n);
+  }));
+
+  /* ---------- Genie Ontology: a search line finds the right tables in a network ---------- */
+  const NS = 'http://www.w3.org/2000/svg';
+  const NODES = [[98,90],[70,30],[30,20],[12,55],[48,58],[78,64],[28,92],[60,100],
+                 [14,128],[44,134],[80,128],[30,165],[66,160],[96,150],[96,30]];
+  const EDGES = [[0,5],[0,7],[0,10],[0,14],[14,1],[1,2],[1,4],[1,5],[2,3],[2,4],[3,4],[3,6],
+                 [4,5],[4,6],[4,7],[5,7],[6,7],[6,8],[6,9],[7,9],[7,10],[8,9],[8,11],[9,11],
+                 [9,12],[10,12],[10,13],[12,13],[0,13]];
+  const ROUTES = [[0,5,4,3],[0,7,9,11],[0,14,1,2],[0,10,12],[0,7,6,8],[0,5,1,2],[0,13,12,9]];
+
+  const osvg = document.getElementById('onto-svg');
+  const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); return e; };
+  EDGES.forEach(([a, b]) => osvg.appendChild(el('line', { class: 'o-edge', x1: NODES[a][0], y1: NODES[a][1], x2: NODES[b][0], y2: NODES[b][1] })));
+  const route = el('path', { class: 'o-route', d: '' });
+  osvg.appendChild(route);
+  const dots = NODES.map(([x, y], i) => {
+    if (i === 0) return null;
+    const c = el('circle', { class: 'o-node', cx: x, cy: y });
+    osvg.appendChild(c); return c;
+  });
+  osvg.appendChild(el('circle', { class: 'o-pulse', cx: NODES[0][0], cy: NODES[0][1], r: 6 }));
+  osvg.appendChild(el('circle', { class: 'o-entry', cx: NODES[0][0], cy: NODES[0][1], r: 6 }));
+
+  const DRAW_MS = 1300, HOLD_MS = 1300, FADE_MS = 400;
+  function search(i) {
+    const r = ROUTES[i % ROUTES.length];
+    dots.forEach(d => d && d.classList.remove('pass', 'hit'));
+    route.setAttribute('d', 'M' + r.map(n => NODES[n].join(',')).join(' L'));
+    const L = route.getTotalLength();
+    route.style.transition = 'none';
+    route.style.opacity = 1;
+    route.style.strokeDasharray = L;
+    route.style.strokeDashoffset = L;
+    route.getBoundingClientRect();
+    route.style.transition = `stroke-dashoffset ${DRAW_MS}ms ease-in-out`;
+    route.style.strokeDashoffset = 0;
+    r.slice(1).forEach((n, j, arr) => setTimeout(() => {
+      dots[n].classList.add(j === arr.length - 1 ? 'hit' : 'pass');
+    }, DRAW_MS * (j + 1) / arr.length));
+    setTimeout(() => { route.style.transition = `opacity ${FADE_MS}ms`; route.style.opacity = 0; }, DRAW_MS + HOLD_MS);
+    setTimeout(() => search(i + 1), DRAW_MS + HOLD_MS + FADE_MS + 200);
+  }
+
+  window.addEventListener('resize', draw);
+  document.fonts && document.fonts.ready.then(draw);
+  window.addEventListener('load', draw);
+  draw();
+  search(0);
+</script>
+</body>
+</html>
